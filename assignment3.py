@@ -10,8 +10,8 @@ import sys
 
 # As required, part of the implementation is from
 # 'Assignment 3 Partial Solutions.docx'.
-class Rat26F_RDP:
-    """Syntax analyzer for the Rat26F programming language. Implemented as a Recursive Descent Parser class."""
+class SimplifiedRat26F_ICG:
+    """Intermediate code generator for a simplified version of the Rat26F programming language. Implemented as a Recursive Descent Parser class."""
     def __init__(self, source):
         self.source = source
         self.pos = 0
@@ -38,15 +38,46 @@ class Rat26F_RDP:
         # of the source code and self.pos points to the position after it.
         # Parser functions consume tokens by calling self._lexer()
         # after successfully matching the current token.
-
         self.token = None
         self._lexer()
 
+        # The most recently parsed qualifier.
+        # For simplified Rat26F, this should either be
+        # 'integer' or 'boolean'.
+        self._qualifier = None
+
     def parse(self):
         """Parses the source code that was used to create this Rat26F_RDP instance."""
-        self.Rat26F()
+        self.SimplifiedRat26F()
 
-    def _gen_instr(self, op: str, oprnd: int | None = None):
+    def _is_declared(self, id):
+        """Checks if id (a Rat26F identifier) is already in the symbol table."""
+        return id in self.symbol_table
+
+    def _declare(self, id, type):
+        """Inserts id (a Rat26F identifier) into the symbol table.
+        If the identifier is already in the symbol table, a syntax error is thrown.
+
+        Arguments:
+            id (string): The name of the identifier.
+            type (string): The identifier's data type.
+        """
+        if self._is_declared(id):
+            raise SyntaxError(f"Identifier '{id}' is declared more than once.")
+        
+        self.symbol_table[id] = {
+            'address': self.memory_address,
+            'identifier': id,
+            'type': type
+        }
+
+        self.memory_address += 1
+
+    def _get_address(self, id):
+        """Gets the address of id (a Rat26F identifier)."""
+        return self.symbol_table[id].address
+
+    def _gen_instr(self, op, oprnd):
         """Appends an instruction to the instruction table and updates the symbol table as needed.
 
         Arguments:
@@ -111,14 +142,14 @@ class Rat26F_RDP:
         raise SyntaxError(f"{self._syntax_error_current_pos()} Missing ';'")
 
 
-    
     # R1. <Rat26F> ::= <Opt Function Definitions> @ <Opt Declaration List> @ <Statement List>
-    def Rat26F(self):
+    def SimplifiedRat26F(self):
         self._add_parser_output(
             "<Rat26F> ::= <Opt Function Definitions> @ <Opt Declaration List> @ <Statement List>"
         )
 
-        self.OptFunctionDefinitions()
+        # Simplified Rat26F has no functions
+        # self.OptFunctionDefinitions()
 
         # First @
         if self._token() == "separator" and self._lexeme() == "@":
@@ -128,7 +159,7 @@ class Rat26F_RDP:
             self._syntax_error("@")
 
         # Optional declarations
-        self.OptDeclarationList()
+        self.Simplified_OptDeclarationList()
 
         # Second @
         if self._token() == "separator" and self._lexeme() == "@":
@@ -138,7 +169,8 @@ class Rat26F_RDP:
             self._syntax_error("@")
 
         # Statement list
-        self.StatementList()
+        # This has been commented out for now to test that declarations work as expected.
+        # self.StatementList()
 
     # R2. <Opt Function Definitions> ::= <Function Definitions>  |  <Empty>
     def OptFunctionDefinitions(self):
@@ -231,6 +263,15 @@ class Rat26F_RDP:
         else:
             self._syntax_error("keyword", "The provided keyword must be 'integer', 'boolean', or 'real'")
 
+    # Simplified R8: Qualifier
+    # Integer and boolean only. No real.
+    def Simplified_Qualifier(self):
+        if self._token() == "keyword" and self._lexeme() in ["integer", "boolean"]:
+            self._qualifier = self._lexeme()
+            self._lexer()
+        else:
+            self._syntax_error("keyword", "The provided keyword must be 'integer' or 'boolean'")
+
     # R9. <Body> ::= {< Statement List >}
     def Body(self):
         self._add_parser_output("<Body> ::= {< Statement List >}")
@@ -257,6 +298,14 @@ class Rat26F_RDP:
         else:
             self.Empty()
 
+    # Simplified R10: Opt Declaration List
+    def Simplified_OptDeclarationList(self):
+        if (self._token() == "keyword"):
+            if self._lexeme() in ['integer', 'boolean']:
+                self.Simplified_DeclarationList()
+        else:
+            self.Empty()
+
     # R11. <Declaration List>  := <Declaration> ;     |      <Declaration> ; <Declaration List>
     def DeclarationList(self):
         self._add_parser_output("<Declaration List>  := <Declaration> ;     |      <Declaration> ; <Declaration List>")
@@ -271,6 +320,18 @@ class Rat26F_RDP:
                 and self._lexeme() in ["integer", "boolean", "real"]):
             self.DeclarationList()
 
+    # Simplified R11: Declaration List
+    def Simplified_DeclarationList(self):
+        self.Simplified_Declaration()
+        if self._token() == "separator" and self._lexeme() == ";":
+            self._lexer()
+        else:
+            self._syntax_error_missing_semicolon()
+
+        if (self._token() == "keyword"
+                and self._lexeme() in ["integer", "boolean"]):
+            self.Simplified_DeclarationList()
+
     # R12. <Declaration> ::=   <Qualifier> <IDs>
     def Declaration(self):
         self._add_parser_output(
@@ -279,6 +340,12 @@ class Rat26F_RDP:
 
         self.Qualifier()
         self.IDs()
+
+    # Simplified R12: Declaration
+    # For consistency, we define this separately from the original Declaration() RDP function.
+    def Simplified_Declaration(self):
+        self.Simplified_Qualifier()
+        self.Simplified_IDs()
 
     # R13. <IDs> ::=     <Identifier>    | <Identifier>, <IDs>
     def IDs(self):
@@ -297,6 +364,17 @@ class Rat26F_RDP:
             self._print_token_lexeme()
             self._lexer()
             self.IDs()
+
+    def Simplified_IDs(self):
+        if self._token() == "identifier":
+            self._declare(self._lexeme(), self._qualifier)
+            self._lexer()
+        else:
+            self._syntax_error("identifier")
+
+        if self._token() == "separator" and self._lexeme() == ",":
+            self._lexer()
+            self.Simplified_IDs()
 
     # R14. <Statement List> ::=   <Statement>   | <Statement> <Statement List>
     def StatementList(self):
@@ -438,6 +516,20 @@ class Rat26F_RDP:
             self._lexer()
         else:
             self._syntax_error_missing_semicolon()
+
+    # Simplified R17: Assign
+    def Simplified_Assign(self):
+        if self._token() == 'id':
+            save = self._lexeme()
+            self._lexer()
+            if self._token() == 'operator' and self._lexeme() == '=':
+                self._lexer()
+                self.Simplified_Expression()
+                self._gen_instr('POPM', self._get_address(save))
+            else:
+                self._syntax_error('=', '= expected')
+        else:
+            self._syntax_error('id', 'id expected')
 
     # R18. <If> ::= if ( <Condition> ) <Statement> <If Prime>
     def If(self):
@@ -634,6 +726,40 @@ class Rat26F_RDP:
             self._lexer()
             self.Expression()
 
+    # Simplified R25: Expression
+    def Simplified_Expression(self):
+        self.Simplified_Expression_T()
+        self.Simplified_Expression_EPrime()
+
+    # Simplified R25a
+    def Simplified_Expression_EPrime(self):
+        if self._token() == 'operator' and self._lexeme() == '+':
+            self._lexer()
+            self.Simplified_Expression_T()
+            self._gen_instr('ADD', None)
+            self.Simplified_Expression_EPrime()
+
+    # Simplified R25b
+    def Simplified_Expression_T(self):
+        self.Simplified_Expression_F()
+        self.Simplified_Expression_TPrime()
+
+    # Simplified R25c
+    def Simplified_Expression_TPrime(self):
+        if self._token() == 'operator' and self._lexeme() == '*':
+            self._lexer()
+            self.Simplified_Expression_F()
+            self._gen_instr('MUL', None)
+            self.Simplified_Expression_TPrime()
+
+    # Simplified R25d
+    def Simplified_Expression_F(self):
+        if self._token() == 'id':
+            self._gen_instr('PUSHM', self._get_address(self._lexeme()))
+            self._lexer()
+        else:
+            self._syntax_error('id expected')
+
    # R26. <Term> ::= <Term> * <Factor> | <Term> / <Factor> | <Factor>
     def Term(self):
         self._add_parser_output("<Term> ::= <Term> * <Factor> | <Term> / <Factor> | <Factor>")
@@ -742,7 +868,7 @@ def main():
     with open(sys.argv[1]) as f:
         source = f.read()
 
-    parser = Rat26F_RDP(source)
+    parser = SimplifiedRat26F_ICG(source)
 
     parser_error = None
     try:
@@ -751,8 +877,9 @@ def main():
         parser_error = e
 
     output = ""
+    print(f'GENERATED ASSEMBLY CODE\n{27 * '-'}\n')
     for inst in parser.instr_table:
-        output = output + f'{inst.address + 1} {inst.op} {inst.oprnd}\n'
+        output = output + f'{inst['address'] + 1} {inst['op']} {inst['operand']}\n'
 
     if parser_error:
         output = output + str(parser_error) + '\n'
@@ -761,13 +888,13 @@ def main():
     print(2 * '\n')
 
     # TODO: Figure out how to save the symbol table. Should the symbol table be saved as a separate file?
-    symbol_table_output = f"SYMBOL TABLE\nIdentifier{4*' '}MemoryLocation{4*' '}Type"
     symbol_table_output = (
-        symbol_table_output
-        + f'{10 * '-'}{4 * ' '}{14 * '-'}{4 * ' '}{4 * '-'}'
+        f"SYMBOL TABLE\nIdentifier{4*' '}MemoryLocation{4*' '}Type"
+        + f'\n{10 * '-'}{4 * ' '}{14 * '-'}{4 * ' '}{8 * '-'}\n'
     )
-    for symbol in parser.symbol_table:
-        symbol_table_output = f'{symbol.lexeme:<14}{symbol.address:<18}{symbol.type}\n'
+    for id in parser.symbol_table:
+        symbol = parser.symbol_table[id]
+        symbol_table_output += f'{symbol['identifier']:<14}{symbol['address']:<18}{symbol['type']}\n'
 
     print(symbol_table_output)
 
