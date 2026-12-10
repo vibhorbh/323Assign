@@ -75,21 +75,26 @@ class SimplifiedRat26F_ICG:
 
     def _get_address(self, id):
         """Gets the address of id (a Rat26F identifier)."""
-        return self.symbol_table[id].address
+        return self.symbol_table[id]['address']
 
     def _gen_instr(self, op, oprnd):
         """Appends an instruction to the instruction table and updates the symbol table as needed.
 
         Arguments:
             op (string): The operation to append to the instruction table. Examples include ADD, SUB, MUL, DIV. See Assignment3.pdf for full list of instructions.
-            oprnd (integer, optional): The first argument to the instruction. For PUSHI, this is the integer that will be pushed on top of the program stack at runtime. For PUSHM, POPM, JUMPZ, and JUMP, this is a memory address. 
+            oprnd (any, optional): The first argument to the instruction. For PUSHI, this is the integer that will be pushed on top of the program stack at runtime. For PUSHM, POPM, JUMPZ, and JUMP, this is a memory address. 
         """
 
-        self.instr_table[self.instr_address] = {
+        # self.instr_table[self.instr_address] = {
+        #     'address': self.instr_address,
+        #     'op': op,
+        #     'oprnd': oprnd
+        # }
+        self.instr_table.append({
             'address': self.instr_address,
             'op': op,
             'oprnd': oprnd
-        }
+        })
 
         self.instr_address += 1
 
@@ -159,7 +164,8 @@ class SimplifiedRat26F_ICG:
             self._syntax_error("@")
 
         # Optional declarations
-        self.Simplified_OptDeclarationList()
+        # self.Simplified_OptDeclarationList()
+        self.OptDeclarationList()
 
         # Second @
         if self._token() == "separator" and self._lexeme() == "@":
@@ -170,7 +176,8 @@ class SimplifiedRat26F_ICG:
 
         # Statement list
         # This has been commented out for now to test that declarations work as expected.
-        # self.StatementList()
+        self.StatementList()
+        # self.Simplified_StatementList()
 
     # R2. <Opt Function Definitions> ::= <Function Definitions>  |  <Empty>
     def OptFunctionDefinitions(self):
@@ -254,19 +261,21 @@ class SimplifiedRat26F_ICG:
         self.Qualifier()
 
     # R8. <Qualifier> ::= integer | boolean | real
-    def Qualifier(self):
-        self._add_parser_output("<Qualifier> ::= integer | boolean | real")
+    # def Qualifier(self):
+    #     self._add_parser_output("<Qualifier> ::= integer | boolean | real")
 
-        if self._token() == "keyword" and self._lexeme() in ["integer", "boolean", "real"]:
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error("keyword", "The provided keyword must be 'integer', 'boolean', or 'real'")
+    #     if self._token() == "keyword" and self._lexeme() in ["integer", "boolean", "real"]:
+    #         self._print_token_lexeme()
+    #         self._lexer()
+    #     else:
+    #         self._syntax_error("keyword", "The provided keyword must be 'integer', 'boolean', or 'real'")
 
-    # Simplified R8: Qualifier
+    # Simplified R8: <Qualifier> ::= integer | boolean | real
     # Integer and boolean only. No real.
-    def Simplified_Qualifier(self):
+    def Qualifier(self):
+        self._add_parser_output("<Qualifier> ::= integer | boolean")
         if self._token() == "keyword" and self._lexeme() in ["integer", "boolean"]:
+            self._print_token_lexeme()
             self._qualifier = self._lexeme()
             self._lexer()
         else:
@@ -292,19 +301,23 @@ class SimplifiedRat26F_ICG:
     # R10. <Opt Declaration List> ::= <Declaration List> | <Empty>
     def OptDeclarationList(self):
         self._add_parser_output("<Opt Declaration List> ::= <Declaration List> | <Empty>")
-        if (self._token() == "keyword"
-                and self._lexeme() in ["integer", "boolean", "real"]):
-            self.DeclarationList()
+        if (self._token() == "keyword"):
+            
+            if self._lexeme() in ["integer", "boolean"]:
+                self.DeclarationList()
+            else:
+                self._syntax_error("integer or boolean")
         else:
             self.Empty()
 
     # Simplified R10: Opt Declaration List
-    def Simplified_OptDeclarationList(self):
-        if (self._token() == "keyword"):
-            if self._lexeme() in ['integer', 'boolean']:
-                self.Simplified_DeclarationList()
-        else:
-            self.Empty()
+    # def OptDeclarationList(self):
+    #     if (self._token() == "keyword"):
+    #         if self._lexeme() in ['integer', 'boolean']:
+    #             # self.Simplified_DeclarationList()
+    #             self.DeclarationList()
+    #     else:
+    #         self.Empty()
 
     # R11. <Declaration List>  := <Declaration> ;     |      <Declaration> ; <Declaration List>
     def DeclarationList(self):
@@ -317,13 +330,15 @@ class SimplifiedRat26F_ICG:
             self._syntax_error_missing_semicolon()
 
         if (self._token() == "keyword"
-                and self._lexeme() in ["integer", "boolean", "real"]):
+                and self._lexeme() in ["integer", "boolean"]):
             self.DeclarationList()
 
     # Simplified R11: Declaration List
     def Simplified_DeclarationList(self):
+        self._add_parser_output("<Declaration List>  := <Declaration> ;     |      <Declaration> ; <Declaration List>")
         self.Simplified_Declaration()
         if self._token() == "separator" and self._lexeme() == ";":
+            self._print_token_lexeme()
             self._lexer()
         else:
             self._syntax_error_missing_semicolon()
@@ -339,40 +354,53 @@ class SimplifiedRat26F_ICG:
         )
 
         self.Qualifier()
-        self.IDs()
+        self.IDs(lambda id: self._declare(id, self._qualifier))
 
     # Simplified R12: Declaration
     # For consistency, we define this separately from the original Declaration() RDP function.
     def Simplified_Declaration(self):
+        self._add_parser_output(
+            "<Declaration> ::= <Qualifier> <IDs>"
+        )
+        
         self.Simplified_Qualifier()
         self.Simplified_IDs()
 
     # R13. <IDs> ::=     <Identifier>    | <Identifier>, <IDs>
-    def IDs(self):
+    # Contains a parameter forEachId, which is a lambda function
+    # that executes for each detected identifier
+    def IDs(self, forEachId = None):
         self._add_parser_output(
             "<IDs> ::= <Identifier> | <Identifier>, <IDs>"
         )
 
         if self._token() == "identifier":
             self._print_token_lexeme()
+            if forEachId: forEachId(self._lexeme())
             self._lexer()
         else:
             self._syntax_error("identifier")
 
         if self._token() == "separator" and self._lexeme() == ",":
-            
             self._print_token_lexeme()
             self._lexer()
-            self.IDs()
+            self.IDs(forEachId)
 
+    # Simplified R13. <IDs> ::=     <Identifier>    | <Identifier>, <IDs>
     def Simplified_IDs(self):
+        self._add_parser_output(
+            "<IDs> ::= <Identifier> | <Identifier>, <IDs>"
+        )
+
         if self._token() == "identifier":
+            self._print_token_lexeme()
             self._declare(self._lexeme(), self._qualifier)
             self._lexer()
         else:
             self._syntax_error("identifier")
 
         if self._token() == "separator" and self._lexeme() == ",":
+            self._print_token_lexeme()
             self._lexer()
             self.Simplified_IDs()
 
@@ -384,6 +412,33 @@ class SimplifiedRat26F_ICG:
         )
 
         self.Statement()
+
+        while (
+                self._token() == "identifier"
+                or (
+                    self._token() == "separator"
+                    and self._lexeme() == "{"
+                )
+                or (
+                    self._token() == "keyword"
+                    and self._lexeme() in [
+                        "if",
+                        "return",
+                        "put",
+                        "get",
+                        "while"
+                    ]
+                )
+            ):
+                self.Statement()
+
+    # Simplified R14: Statement List
+    def Simplified_StatementList(self):
+        self._add_parser_output(
+            "<Statement List> ::= <Statement> | "
+            "<Statement> <Statement List>"
+        )
+        self.Simplified_Statement()
 
         while (
                 self._token() == "identifier"
@@ -467,6 +522,64 @@ class SimplifiedRat26F_ICG:
         else:
             self._syntax_error("statement")
 
+    def Simplified_Statement(self):
+        if self._token() == "separator" and self._lexeme() == "{":
+            self._add_parser_output("<Statement> ::= <Compound>")
+            self.Simplified_Compound()
+
+        elif self._token() == "identifier":
+            self._add_parser_output("<Statement> ::= <Assign>")
+            self.Simplified_Assign()
+
+        elif self._token() == "keyword" and self._lexeme() == "if":
+            self._add_parser_output("<Statement> ::= <If>")
+            self.Simplified_If()
+
+        elif self._token() == "keyword" and self._lexeme() == "return":
+            self._add_parser_output("<Statement> ::= <Return>")
+            self.Simplified_Return()
+
+        elif self._token() == "keyword" and self._lexeme() == "put":
+            self._add_parser_output("<Statement> ::= <Print>")
+            self._add_parser_output("<Print> ::= put ( <Expression> ) ;")
+            
+            # put
+            self._lexer()
+
+            # (
+            if self._token() == "separator" and self._lexeme() == "(":
+                self._print_token_lexeme()
+                self._lexer()
+            else:
+                self._syntax_error("(")
+
+            # Expression
+            self.Simplified_Expression()
+
+            # )
+            if self._token() == "separator" and self._lexeme() == ")":
+                self._print_token_lexeme()
+                self._lexer()
+            else:
+                self._syntax_error(")")
+
+            # ;
+            if self._token() == "separator" and self._lexeme() == ";":
+                self._lexer()
+            else:
+                self._syntax_error_missing_semicolon()
+
+        elif self._token() == "keyword" and self._lexeme() == "get":
+            self._add_parser_output("<Statement> ::= <Scan>")
+            self.Simplified_Scan()
+
+        elif self._token() == "keyword" and self._lexeme() == "while":
+            self._add_parser_output("<Statement> ::= <While>")
+            self.Simplified_While()
+
+        else:
+            self._syntax_error("statement")
+
     # R16. <Compound> ::= { <Statement List> }
     def Compound(self):
         self._add_parser_output(
@@ -487,6 +600,20 @@ class SimplifiedRat26F_ICG:
         else:
             self._syntax_error("}")
 
+    # Simplified R16. <Compound> ::= { <Statement List> }
+    def Simplified_Compound(self):
+        if self._token() == "separator" and self._lexeme() == "{":
+            self._lexer()
+        else:
+            self._syntax_error("{")
+
+        self.Simplified_StatementList()
+
+        if self._token() == "separator" and self._lexeme() == "}":
+            self._lexer()
+        else:
+            self._syntax_error("}")
+
     # R17. <Assign> ::= <Identifier> = <Expression> ;
     def Assign(self):
         self._add_parser_output(
@@ -494,8 +621,10 @@ class SimplifiedRat26F_ICG:
         )
 
         # Identifier
+        save = None
         if self._token() == "identifier":
             self._print_token_lexeme()
+            save = self._lexeme()
             self._lexer()
         else:
             self._syntax_error("identifier")
@@ -509,6 +638,7 @@ class SimplifiedRat26F_ICG:
 
         # Expression
         self.Expression()
+        self._gen_instr('POPM', self._get_address(save))
 
         # ;
         if self._token() == "separator" and self._lexeme() == ";":
@@ -519,17 +649,20 @@ class SimplifiedRat26F_ICG:
 
     # Simplified R17: Assign
     def Simplified_Assign(self):
-        if self._token() == 'id':
+        if self._token() == 'identifier':
             save = self._lexeme()
+            self._print_token_lexeme()
             self._lexer()
             if self._token() == 'operator' and self._lexeme() == '=':
+                self._print_token_lexeme()
                 self._lexer()
-                self.Simplified_Expression()
+                # self.Simplified_Expression()
+                self.Expression()
                 self._gen_instr('POPM', self._get_address(save))
             else:
                 self._syntax_error('=', '= expected')
         else:
-            self._syntax_error('id', 'id expected')
+            self._syntax_error('identifier', 'id expected')
 
     # R18. <If> ::= if ( <Condition> ) <Statement> <If Prime>
     def If(self):
@@ -567,7 +700,38 @@ class SimplifiedRat26F_ICG:
         # optional else/fi
         self.IfPrime()
 
-    # R19. <If Prime> ::= endif | else <Statement> endif
+    # Simplified R18. <If> ::= if ( <Condition> ) <Statement> <If Prime>
+    def Simplified_If(self):
+        # consume if
+        if self._token() == "keyword" and self._lexeme() == "if":
+            self._lexer()
+        else:
+            self._syntax_error("if")
+
+        # (
+        if self._token() == "separator" and self._lexeme() == "(":
+            self._lexer()
+        else:
+            self._syntax_error("(")
+
+        # condition
+        self.Simplified_Condition()
+
+        # )
+        if self._token() == "separator" and self._lexeme() == ")":
+            self._print_token_lexeme()
+            self._lexer()
+        else:
+            self._syntax_error(")")
+
+        # statement after condition
+        self.Simplified_Statement()
+        self._back_patch(self.instr_address)
+
+        # optional else/fi
+        self.Simplified_IfPrime()
+
+    # Simplified R19. <If Prime> ::= endif | else <Statement> endif
     def IfPrime(self):
         if self._token() == "keyword" and self._lexeme() == "else":
             self._add_parser_output(
@@ -580,6 +744,39 @@ class SimplifiedRat26F_ICG:
 
             # statement after else
             self.Statement()
+
+            # consume fi
+            if self._token() == "keyword" and self._lexeme() == "fi":
+                self._print_token_lexeme()
+                self._lexer()
+            else:
+                self._syntax_error("fi")
+
+        elif self._token() == "keyword" and self._lexeme() == "fi":
+            self._add_parser_output(
+                "<If Prime> ::= fi"
+            )
+
+            # consume fi
+            self._print_token_lexeme()
+            self._lexer()
+
+        else:
+            self._syntax_error("fi or else")
+
+    # R19. <If Prime> ::= endif | else <Statement> endif
+    def Simplified_IfPrime(self):
+        if self._token() == "keyword" and self._lexeme() == "else":
+            self._add_parser_output(
+                "<If Prime> ::= else <Statement> fi"
+            )
+
+            # consume else
+            self._print_token_lexeme()
+            self._lexer()
+
+            # statement after else
+            self.Simplified_Statement()
 
             # consume fi
             if self._token() == "keyword" and self._lexeme() == "fi":
@@ -648,6 +845,41 @@ class SimplifiedRat26F_ICG:
             self._syntax_error("(")
 
         # IDs
+        self.IDs(lambda _: self._gen_instr('STDIN', None))
+
+        if self._token() == "separator" and self._lexeme() == ")":
+            self._print_token_lexeme()
+            self._lexer()
+        else:
+            self._syntax_error(")")
+
+        # ;
+        if self._token() == "separator" and self._lexeme() == ";":
+            self._print_token_lexeme()
+            self._lexer()
+        else:
+            self._syntax_error_missing_semicolon()
+
+    # R21. <Scan> ::= get ( <IDs> );
+    def Simplified_Scan(self):
+        self._add_parser_output("<Scan> ::= get ( <IDs> );")
+
+        # get
+        if self._token() == "keyword" and self._lexeme() == "get":
+            self._print_token_lexeme()
+            self._lexer()
+        else:
+            self._syntax_error("get")
+
+        # (
+        if self._token() == "separator" and self._lexeme() == "(":
+            self._print_token_lexeme()
+            self._lexer()
+        else:
+            self._syntax_error("(")
+
+        # IDs
+        # How to extract all of the IDs?? Figure this out.
         self.IDs()
 
         # )
@@ -698,12 +930,41 @@ class SimplifiedRat26F_ICG:
         # statement body
         self.Statement()
 
+    # Simplified R22: While
+    def Simplified_While(self):
+        if self._token() == 'while':
+            addr = self.instr_address
+            self._gen_instr('LABEL', None)
+            self._lexer()
+            if self._token() == 'separator' and self._lexeme() == '(':
+                self._lexer()
+                self.Simplified_Condition()
+                if self._token() == 'separator' and self._lexeme() == ')':
+                    self._lexer()
+                    self.Simplified_Statement()
+                    self._gen_instr('JUMP', addr)
+                    self._back_patch(addr) # ???
+                    self._lexer()
+                else:
+                    self._syntax_error(')')
+            else:
+                self._syntax_error('(')
+        else:
+            self._syntax_error('while')
+
+
    # R23. <Condition> ::= <Expression> <Relop> <Expression>
     def Condition(self):
        self._add_parser_output("<Condition> ::= <Expression> <Relop> <Expression>")
        self.Expression()
        self.Relop()
        self.Expression()
+
+    # Simplified R23. <Condition> ::= <Expression> <Relop> <Expression>
+    def Simplified_Condition(self):
+        self.Simplified_Expression()
+        self.Simplified_Relop()
+        self.Simplified_Expression()
 
    # R24. <Relop> ::= == | != | > | < | <= | >=
     def Relop(self):
@@ -716,24 +977,75 @@ class SimplifiedRat26F_ICG:
         else:
             self._syntax_error("relational operator")
 
+    # Simplified R24. <Relop> ::= == | != | > | < | <= | >=
+    def Simplified_Relop(self):
+        # if self._token() == "operator" and self._lexeme() in [
+        #     "==", "!=", ">", "<", "<=", ">="
+        # ]:
+        #     self._print_token_lexeme()
+        #     self._lexer()
+        # else:
+        #     self._syntax_error("relational operator")
+        if self._token() != 'operator':
+            self._syntax_error('relational operator')
+            return
+
+        # Relational operators mapped to instructions
+        RELOP_TO_INST = {
+            '==': 'EQU',
+            '!=': 'NEQ',
+            '>': 'GRT',
+            '<': 'LES',
+            '<=': 'LEQ',
+            '>=': 'GEQ'
+        }
+
+        self._gen_instr(RELOP_TO_INST[ self._lexeme() ], None)
+        self._push_jumpstack(self.instr_address)
+        self._gen_instr('JUMPZ', None)
+        
+        # match ( self._lexeme() ):
+        #     case '==':
+        #         self._gen_instr('LES', None)
+        #         self._push_jumpstack(self.instr_address)
+        #         self._gen_instr('JUMPZ', None)
+        #     case '!=':
+        #         self._gen_instr('NEQ', None)
+        #         self._push_jumpstack(self.instr_address)
+        #         self._gen_instr('JUMPZ', None)
+        #     case ''
+
    # R25. <Expression> ::= <Expression> + <Term> | <Expression> - <Term> | <Term>
     def Expression(self):
         self._add_parser_output("<Expression> ::= <Expression> + <Term> | <Expression> - <Term> | <Term>")
         self.Term()
 
-        if self._token() == "operator" and self._lexeme() in ["+", "-"]:
+        if self._token() == "operator": # and self._lexeme() in ["+", "-"]:
             self._print_token_lexeme()
-            self._lexer()
-            self.Expression()
+            can_continue = False
+            match (self._lexeme()):
+                case '+':
+                    can_continue = True
+                    self._gen_instr('ADD', None)
+                case '-':
+                    can_continue = True
+                    self._gen_instr('SUB', None)
+
+            if can_continue:
+                self._lexer()
+                self.Expression()
 
     # Simplified R25: Expression
-    def Simplified_Expression(self):
-        self.Simplified_Expression_T()
-        self.Simplified_Expression_EPrime()
+    # def Simplified_Expression(self):
+    #     self._add_parser_output('Simplified_Expression')
+    #     self.Simplified_Expression_T()
+    #     self.Simplified_Expression_EPrime()
 
     # Simplified R25a
     def Simplified_Expression_EPrime(self):
+        self._add_parser_output("Simplified_Expression_E'")
         if self._token() == 'operator' and self._lexeme() == '+':
+            self._print_token_lexeme()
             self._lexer()
             self.Simplified_Expression_T()
             self._gen_instr('ADD', None)
@@ -741,12 +1053,15 @@ class SimplifiedRat26F_ICG:
 
     # Simplified R25b
     def Simplified_Expression_T(self):
+        self._add_parser_output('Simplified_Expression_T')
         self.Simplified_Expression_F()
         self.Simplified_Expression_TPrime()
 
     # Simplified R25c
     def Simplified_Expression_TPrime(self):
+        self._add_parser_output("Simplified_Expression_T'")
         if self._token() == 'operator' and self._lexeme() == '*':
+            self._print_token_lexeme()
             self._lexer()
             self.Simplified_Expression_F()
             self._gen_instr('MUL', None)
@@ -754,11 +1069,13 @@ class SimplifiedRat26F_ICG:
 
     # Simplified R25d
     def Simplified_Expression_F(self):
-        if self._token() == 'id':
+        self._add_parser_output("Simplified_Expression_F")
+        if self._token() == 'identifier':
             self._gen_instr('PUSHM', self._get_address(self._lexeme()))
+            self._print_token_lexeme()
             self._lexer()
         else:
-            self._syntax_error('id expected')
+            self._syntax_error('id')
 
    # R26. <Term> ::= <Term> * <Factor> | <Term> / <Factor> | <Factor>
     def Term(self):
@@ -810,11 +1127,13 @@ class SimplifiedRat26F_ICG:
         # Integer
         elif self._token() == "integer":
             self._print_token_lexeme()
+            self._gen_instr('PUSHI', self._lexeme())
             self._lexer()
 
         # Real
         elif self._token() == "real":
-            self.Real()
+            # self.Real()
+            raise SyntaxError('Simplified Rat26F does not allow real values.')
 
         # ( <Expression> )
         elif self._token() == "separator" and self._lexeme() == "(":
@@ -878,8 +1197,17 @@ def main():
 
     output = ""
     print(f'GENERATED ASSEMBLY CODE\n{27 * '-'}\n')
-    for inst in parser.instr_table:
-        output = output + f'{inst['address'] + 1} {inst['op']} {inst['operand']}\n'
+    for i in range(len(parser.instr_table)):
+        inst = parser.instr_table[i]
+        inst_string = f'{inst['address'] + 1} {inst['op']}'
+        
+        oprnd = inst['oprnd']
+        if oprnd != None:
+            inst_string += f' {str(oprnd)}'
+
+        if i < (len(parser.instr_table) - 1): inst_string += '\n'
+        
+        output += inst_string
 
     if parser_error:
         output = output + str(parser_error) + '\n'
@@ -900,6 +1228,13 @@ def main():
 
     with open(out_name, "w") as out:
         out.write(output + "\n")
+
+    if parser_error:
+        print('A parser error occurred. Source code that was parsed just before the error:')
+        for line in parser.process_output:
+            print(line)
+            print('\n')
+        raise parser_error
 
 if __name__ == "__main__":
     main()
