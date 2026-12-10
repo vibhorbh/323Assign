@@ -147,14 +147,16 @@ class SimplifiedRat26F_ICG:
         raise SyntaxError(f"{self._syntax_error_current_pos()} Missing ';'")
 
 
-    # R1. <Rat26F> ::= <Opt Function Definitions> @ <Opt Declaration List> @ <Statement List>
+    # Simplified R1. <Rat26F> ::= @ <Opt Declaration List> @ <Statement List>
     def SimplifiedRat26F(self):
         self._add_parser_output(
-            "<Rat26F> ::= <Opt Function Definitions> @ <Opt Declaration List> @ <Statement List>"
+            "<Simplified Rat26F> ::= @ <Opt Declaration List> @ <Statement List>"
         )
 
-        # Simplified Rat26F has no functions
+        # Simplified Rat26F does not allow functions
         # self.OptFunctionDefinitions()
+        if self._token() == 'keyword' and self._lexeme() == 'function':
+            self._syntax_error('@', 'Simplified Rat26F does not allow functions.')
 
         # First @
         if self._token() == "separator" and self._lexeme() == "@":
@@ -268,7 +270,7 @@ class SimplifiedRat26F_ICG:
     #     else:
     #         self._syntax_error("keyword", "The provided keyword must be 'integer', 'boolean', or 'real'")
 
-    # Simplified R8: <Qualifier> ::= integer | boolean | real
+    # Simplified R8: <Qualifier> ::= integer | boolean
     # Integer and boolean only. No real.
     def Qualifier(self):
         self._add_parser_output("<Qualifier> ::= integer | boolean")
@@ -853,10 +855,8 @@ def main():
         out.write(output + "\n")
 
     if parser_error:
-        print('A parser error occurred. Source code that was parsed just before the error:')
-        for line in parser.process_output:
-            print(line)
-            print('\n')
+        print('A parsing error occurred. Source code that was parsed just before the error:')
+        print(f"{'\n'.join(parser.process_output)}\n")
         raise parser_error
 
 if __name__ == "__main__":
