@@ -38,3 +38,13 @@
 38 PUSHM 10001
 39 ADD
 40 STDOUT
+
+
+
+SYMBOL TABLE
+Identifier    MemoryLocation    Type
+----------    --------------    --------
+i             10000             integer
+max           10001             integer
+sum           10002             integer
+isThisCool    10003             boolean

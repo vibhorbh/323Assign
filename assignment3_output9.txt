@@ -19,3 +19,13 @@
 19 POPM 10000
 20 PUSHM 10002
 ERROR: Assign statement: LHS type 'integer' and RHS type 'boolean' does not match.
+
+
+
+SYMBOL TABLE
+Identifier    MemoryLocation    Type
+----------    --------------    --------
+i             10000             integer
+max           10001             integer
+sum           10002             integer
+isThisCool    10003             boolean

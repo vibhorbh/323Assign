@@ -9,6 +9,8 @@ Input file: Path to a file containing Rat26F source code
 
 Output file (optional): The file to store Rat26F intermediate code in. Defaults to 'output.txt' if omitted.
 
+Both the intermediate code and its symbol table are stored in the output file.
+
 For example, to perform intermediate code generation for source code in input.txt and store the results in output.txt, run:
 
 ```bash

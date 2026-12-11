@@ -3,3 +3,12 @@
 3 PUSHI 1
 4 POPM 10000
 ERROR: Attempted to use symbol 'world' without declaring it.
+
+
+
+SYMBOL TABLE
+Identifier    MemoryLocation    Type
+----------    --------------    --------
+i             10000             integer
+max           10001             integer
+sum           10002             integer

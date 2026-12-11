@@ -12,3 +12,11 @@
 12 ADD
 13 POPM 10000
 14 JUMP 5
+
+
+
+SYMBOL TABLE
+Identifier    MemoryLocation    Type
+----------    --------------    --------
+x             10000             integer
+y             10001             integer

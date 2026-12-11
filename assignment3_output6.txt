@@ -22,3 +22,12 @@
 22 PUSHM 10001
 23 ADD
 24 STDOUT
+
+
+
+SYMBOL TABLE
+Identifier    MemoryLocation    Type
+----------    --------------    --------
+i             10000             integer
+max           10001             integer
+sum           10002             integer

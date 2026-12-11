@@ -1,3 +1,11 @@
 1 PUSHI 5
 2 POPM 10000
 ERROR: Simplified Rat26F does not allow real values.
+
+
+
+SYMBOL TABLE
+Identifier    MemoryLocation    Type
+----------    --------------    --------
+x             10000             integer
+y             10001             integer

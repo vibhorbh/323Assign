@@ -808,19 +808,19 @@ def main():
     print(output)
     print(2 * '\n')
 
-    # TODO: Figure out how to save the symbol table. Should the symbol table be saved as a separate file?
-    symbol_table_output = (
+    symbol_table_output = [
         f"SYMBOL TABLE\nIdentifier{4*' '}MemoryLocation{4*' '}Type"
-        + f'\n{10 * '-'}{4 * ' '}{14 * '-'}{4 * ' '}{8 * '-'}\n'
-    )
+        + f'\n{10 * '-'}{4 * ' '}{14 * '-'}{4 * ' '}{8 * '-'}'
+    ]
     for id in parser.symbol_table:
         symbol = parser.symbol_table[id]
-        symbol_table_output += f'{symbol['identifier']:<14}{symbol['address']:<18}{symbol['type']}\n'
+        symbol_table_output.append(f'{symbol['identifier']:<14}{symbol['address']:<18}{symbol['type']}')
 
-    print(symbol_table_output)
+    str_symbol_table_output = '\n'.join(symbol_table_output)
+    print(str_symbol_table_output)
 
     with open(out_name, "w") as out:
-        out.write(output + "\n")
+        out.write(output + (4 * '\n') + str_symbol_table_output + '\n')
 
     if parser_error:
         print('A parsing error occurred. Source code that was parsed just before the error:')

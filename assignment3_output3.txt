@@ -4,3 +4,11 @@ ERROR: Syntax error while parsing source code at character #84.
 	Got this token instead: keyword
 	With this lexeme: real
 
+
+
+
+SYMBOL TABLE
+Identifier    MemoryLocation    Type
+----------    --------------    --------
+number1       10000             integer
+value_2       10001             integer
