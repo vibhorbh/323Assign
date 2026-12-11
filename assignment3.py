@@ -16,9 +16,9 @@ class SimplifiedRat26F_ICG:
         self.source = source
         self.pos = 0
 
-        # First instruction has address 0
-        # We define this way to match the gen_instr implementation from
-        # 'Assignment 3 Partial Solutions.docx'
+        # First instruction has address 1
+        # We define this way to match the assembly code format in Assignment3.pdf
+        # and the gen_instr implementation from 'Assignment 3 Partial Solutions.docx'
         self.instr_address = 0
 
         # Rat26F program instruction table.
@@ -30,6 +30,9 @@ class SimplifiedRat26F_ICG:
         # Rat26F symbol table
         # 'dict()' means the symbol table should be a hash map.
         self.symbol_table = dict()
+
+        # Rat26F jump stack
+        self.jump_stack = []
 
         # So output printed to show parser processes can be saved to file
         self.process_output = []
@@ -46,9 +49,24 @@ class SimplifiedRat26F_ICG:
         # 'integer' or 'boolean'.
         self._qualifier = None
 
+        # The most recently parsed relational operator
+        self._relop = None
+
     def parse(self):
         """Parses the source code that was used to create this Rat26F_RDP instance."""
         self.SimplifiedRat26F()
+
+    def _back_patch(self, jump_addr):
+        """Links the instruction at the top of the jump stack to jump_addr.
+        This works by popping the instruction at the top of the jump stack,
+        and then overriding the operand of the *popped* instruction to
+        jump_addr (which should generally be the current instruction address).
+
+        Arguments:
+            jump_addr (int): The address of the instruction to jump to
+        """
+        addr = self._pop_jumpstack()
+        self.instr_table[addr]['oprnd'] = jump_addr
 
     def _is_declared(self, id):
         """Checks if id (a Rat26F identifier) is already in the symbol table."""
@@ -98,6 +116,13 @@ class SimplifiedRat26F_ICG:
 
         self.instr_address += 1
 
+    def _pop_jumpstack(self):
+        """Removes and returns the instruction address at the top of the jumpstack"""
+        return self.jump_stack.pop()
+
+    def _push_jumpstack(self, addr):
+        """Inserts an instruction address into the top of the jump stack"""
+        self.jump_stack.append(addr)
 
     # Convenience function, mainly so the coding style matches the one from the assignment instructions
     # (where calls to lexer() made by the RDP functions do not supply parameters and expect the lexer function
@@ -384,7 +409,6 @@ class SimplifiedRat26F_ICG:
     # R15. <Statement> ::= <Compound> | <Assign>
     #       | <If> | <Return> | <Print> | <Scan> | <While>
     def Statement(self):
-
         if self._token() == "separator" and self._lexeme() == "{":
             self._add_parser_output("<Statement> ::= <Compound>")
             self.Compound()
@@ -418,6 +442,8 @@ class SimplifiedRat26F_ICG:
 
             # Expression
             self.Expression()
+
+            self._gen_instr('STDOUT', None)
 
             # )
             if self._token() == "separator" and self._lexeme() == ")":
@@ -529,6 +555,7 @@ class SimplifiedRat26F_ICG:
 
         # statement after condition
         self.Statement()
+        self._back_patch(self.instr_address)
 
         # optional else/fi
         self.IfPrime()
@@ -594,6 +621,11 @@ class SimplifiedRat26F_ICG:
         else:
             self._syntax_error_missing_semicolon()
 
+    # R21 helper function: Generates the instructions for each scanned ID in a get() call.
+    # Necessary because a Python lambda function cannot have multiple expressions
+    def Scan_forEachId(self, id):
+        self._gen_instr('STDIN', None)
+        self._gen_instr('POPM', self._get_address(id))
 
     # R21. <Scan> ::= get ( <IDs> );
     def Scan(self):
@@ -614,7 +646,7 @@ class SimplifiedRat26F_ICG:
             self._syntax_error("(")
 
         # IDs
-        self.IDs(lambda _: self._gen_instr('STDIN', None))
+        self.IDs(lambda id: self.Scan_forEachId(id))
 
         if self._token() == "separator" and self._lexeme() == ")":
             self._print_token_lexeme()
@@ -635,6 +667,9 @@ class SimplifiedRat26F_ICG:
         self._add_parser_output(
             "<While> ::= while ( <Condition> ) <Statement>"
         )
+
+        addr = self.instr_address
+        self._gen_instr('LABEL', None)
 
         # consume while
         if self._token() == "keyword" and self._lexeme() == "while":
@@ -662,14 +697,28 @@ class SimplifiedRat26F_ICG:
 
         # statement body
         self.Statement()
-
+        self._gen_instr('JUMP', addr)
+        self._back_patch(self.instr_address)
 
    # R23. <Condition> ::= <Expression> <Relop> <Expression>
     def Condition(self):
-       self._add_parser_output("<Condition> ::= <Expression> <Relop> <Expression>")
-       self.Expression()
-       self.Relop()
-       self.Expression()
+        self._add_parser_output("<Condition> ::= <Expression> <Relop> <Expression>")
+        self.Expression()
+        self.Relop()
+        self.Expression()
+
+        RELOP_TO_INST = {
+            '==': 'EQU',
+            '!=': 'NEQ',
+            '>': 'GRT',
+            '<': 'LES',
+            '<=': 'LEQ',
+            '>=': 'GEQ'
+        }
+
+        self._gen_instr(RELOP_TO_INST[str(self._relop)], None)
+        self._push_jumpstack(self.instr_address)
+        self._gen_instr('JUMPZ', None)
 
    # R24. <Relop> ::= == | != | > | < | <= | >=
     def Relop(self):
@@ -678,6 +727,8 @@ class SimplifiedRat26F_ICG:
             "==", "!=", ">", "<", "<=", ">="
         ]:
             self._print_token_lexeme()
+            self._relop = self._lexeme()
+
             self._lexer()
         else:
             self._syntax_error("relational operator")
@@ -686,36 +737,58 @@ class SimplifiedRat26F_ICG:
     def Expression(self):
         self._add_parser_output("<Expression> ::= <Expression> + <Term> | <Expression> - <Term> | <Term>")
         self.Term()
+        self.ExpressionPrime()
 
+    # R25a (Expression'): +, -, and expression chains
+    def ExpressionPrime(self):
         if self._token() == "operator": # and self._lexeme() in ["+", "-"]:
-            self._print_token_lexeme()
-            can_continue = False
             match (self._lexeme()):
                 case '+':
-                    can_continue = True
+                    self._print_token_lexeme()
+                    self._lexer()
+                    self.Term()
                     self._gen_instr('ADD', None)
+                    self.ExpressionPrime()
                 case '-':
-                    can_continue = True
+                    self._print_token_lexeme()
+                    self._lexer()
+                    self.Term()
                     self._gen_instr('SUB', None)
-
-            if can_continue:
-                self._lexer()
-                self.Expression()
+                    self.ExpressionPrime()
 
    # R26. <Term> ::= <Term> * <Factor> | <Term> / <Factor> | <Factor>
     def Term(self):
         self._add_parser_output("<Term> ::= <Term> * <Factor> | <Term> / <Factor> | <Factor>")
         self.Factor()
+        self.TermPrime()
+
+    # R26a (Term'): *, /, and term chains
+    def TermPrime(self):
         if self._token() == "operator" and self._lexeme() in ["*", "/"]:
-            self._print_token_lexeme()
-            self._lexer()
-            self.Term()
+            match (self._lexeme()):
+                case '*':
+                    self._print_token_lexeme()
+                    self._lexer()
+                    self.Factor()
+                    self._gen_instr('MUL', None)
+                    self.TermPrime()
+                case '/':
+                    self._print_token_lexeme()
+                    self._lexer()
+                    self.Factor()
+                    self._gen_instr('DIV', None)
+                    self.TermPrime()
     
    # R27. <Factor> ::= - <Primary> | <Primary>
     def Factor(self):
         self._add_parser_output("<Factor> ::= - <Primary> | <Primary>")
         if self._token() == "operator" and self._lexeme() == "-":
             self._print_token_lexeme()
+
+            # Multiply by -1
+            self._gen_instr('PUSHI', -1)
+            self._gen_instr('MUL', None)
+
             self._lexer()
             self.Primary()
         else:
@@ -732,6 +805,7 @@ class SimplifiedRat26F_ICG:
         # Identifier or function call
         if self._token() == "identifier":
             self._print_token_lexeme()
+            self._gen_instr('PUSHM', self._get_address(self._lexeme()))
             self._lexer()
 
             # <Identifier> ( <IDs> )
@@ -824,7 +898,7 @@ def main():
     print(f'GENERATED ASSEMBLY CODE\n{27 * '-'}\n')
     for i in range(len(parser.instr_table)):
         inst = parser.instr_table[i]
-        inst_string = f'{inst['address'] + 1} {inst['op']}'
+        inst_string = f'{inst['address']} {inst['op']}'
         
         oprnd = inst['oprnd']
         if oprnd != None:
