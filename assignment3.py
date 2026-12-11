@@ -55,6 +55,10 @@ class SimplifiedRat26F_ICG:
         # The most recently parsed relational operator
         self._relop = None
 
+        # The left-hand-side of the assign statement that's currently being parsed.
+        # If no assign statement is currently being parsed, this is set to None. 
+        self._assign_lhs = None
+
     def parse(self):
         """Parses the source code that was used to create this Rat26F_RDP instance."""
         self.SimplifiedRat26F()
@@ -501,9 +505,16 @@ class SimplifiedRat26F_ICG:
 
         # Identifier
         save = None
+
         if self._token() == "identifier":
             self._print_token_lexeme()
             save = self._lexeme()
+
+            if self._is_declared(save):
+                self._assign_lhs = self.symbol_table[save]
+            else:
+                raise Exception(f"Attemped to assign symbol '{save}' without declaring it")
+
             self._lexer()
         else:
             self._syntax_error("identifier")
@@ -522,6 +533,8 @@ class SimplifiedRat26F_ICG:
         # ;
         if self._token() == "separator" and self._lexeme() == ";":
             self._print_token_lexeme()
+            self._assign_lhs = None
+
             self._lexer()
         else:
             self._syntax_error_missing_semicolon()
@@ -627,6 +640,9 @@ class SimplifiedRat26F_ICG:
     # R21 helper function: Generates the instructions for each scanned ID in a get() call.
     # Necessary because a Python lambda function cannot have multiple expressions
     def Scan_forEachId(self, id):
+        if (self._is_declared(id) == False):
+            raise Exception(f"Attempted to use symbol '{id}' without declaring it.")
+
         self._gen_instr('STDIN', None)
         self._gen_instr('POPM', self._get_address(id))
 
@@ -808,6 +824,15 @@ class SimplifiedRat26F_ICG:
         # Identifier or function call
         if self._token() == "identifier":
             self._print_token_lexeme()
+
+            id_name = self._lexeme()
+            if (not self._is_declared(id_name)):
+                raise Exception(f"Attempted to use symbol '{id_name}' without declaring it.")
+
+            id_symbol = self.symbol_table[id_name]
+            if (self._assign_lhs != None and self._assign_lhs['type'] != id_symbol['type']):
+                raise Exception(f"Assign statement: LHS type '{self._assign_lhs['type']}' and RHS type '{id_symbol['type']}' does not match.")
+
             self._gen_instr('PUSHM', self._get_address(self._lexeme()))
             self._lexer()
 
@@ -829,6 +854,10 @@ class SimplifiedRat26F_ICG:
         # Integer
         elif self._token() == "integer":
             self._print_token_lexeme()
+
+            if (self._assign_lhs != None and self._assign_lhs['type'] != 'integer'):
+                raise Exception(f"Assign statement: LHS type '{self._assign_lhs['type']}' and RHS type 'integer' does not match.")            
+
             self._gen_instr('PUSHI', self._lexeme())
             self._lexer()
 
@@ -853,11 +882,17 @@ class SimplifiedRat26F_ICG:
         # true | false
         elif self._token() == "keyword" and self._lexeme() in ["true", "false"]:
             self._print_token_lexeme()
-            self._lexer()
 
+            if (self._assign_lhs != None and self._assign_lhs['type'] != 'boolean'):
+                raise Exception(f"Assign statement: LHS type '{self._assign_lhs['type']}' and RHS type 'boolean' does not match.")            
+
+            # true = 1, false = 0
+            self._gen_instr('PUSHI', 1 if self._lexeme() == 'true' else 0)
+
+            self._lexer()
         else:
             self._syntax_error(
-                "identifier, integer, real, true, false, or '('"
+                "identifier, integer, true, false, or '('"
             )
    # <Real> | true | false
     def Real(self):
@@ -912,7 +947,7 @@ def main():
         output += inst_string
 
     if parser_error:
-        output = output + str(parser_error) + '\n'
+        output = output + '\nERROR: ' + str(parser_error)
     
     print(output)
     print(2 * '\n')
