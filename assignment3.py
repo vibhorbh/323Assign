@@ -12,14 +12,17 @@ import sys
 # 'Assignment 3 Partial Solutions.docx'.
 class SimplifiedRat26F_ICG:
     """Intermediate code generator for a simplified version of the Rat26F programming language. Implemented as a Recursive Descent Parser class."""
+    # The address of the first instruction
+    # We set this to 1 to match the assembly code format in Assignment3.pdf
+    # and the gen_instr implementation from 'Assignment 3 Partial Solutions.docx'
+    INSTRUCTION_FIRST_ADDRESS = 1
+    
     def __init__(self, source):
         self.source = source
         self.pos = 0
 
-        # First instruction has address 1
-        # We define this way to match the assembly code format in Assignment3.pdf
-        # and the gen_instr implementation from 'Assignment 3 Partial Solutions.docx'
-        self.instr_address = 0
+        
+        self.instr_address = SimplifiedRat26F_ICG.INSTRUCTION_FIRST_ADDRESS
 
         # Rat26F program instruction table.
         self.instr_table = []
@@ -66,7 +69,7 @@ class SimplifiedRat26F_ICG:
             jump_addr (int): The address of the instruction to jump to
         """
         addr = self._pop_jumpstack()
-        self.instr_table[addr]['oprnd'] = jump_addr
+        self.instr_table[addr - SimplifiedRat26F_ICG.INSTRUCTION_FIRST_ADDRESS]['oprnd'] = jump_addr
 
     def _is_declared(self, id):
         """Checks if id (a Rat26F identifier) is already in the symbol table."""
