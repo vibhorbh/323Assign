@@ -20,7 +20,6 @@ class SimplifiedRat26F_ICG:
     def __init__(self, source):
         self.source = source
         self.pos = 0
-
         
         self.instr_address = SimplifiedRat26F_ICG.INSTRUCTION_FIRST_ADDRESS
 
@@ -185,8 +184,6 @@ class SimplifiedRat26F_ICG:
             "<Simplified Rat26F> ::= @ <Opt Declaration List> @ <Statement List>"
         )
 
-        # Simplified Rat26F does not allow functions
-        # self.OptFunctionDefinitions()
         if self._token() == 'keyword' and self._lexeme() == 'function':
             self._syntax_error('@', 'Simplified Rat26F does not allow functions.')
 
@@ -208,99 +205,7 @@ class SimplifiedRat26F_ICG:
             self._syntax_error("@")
 
         # Statement list
-        # This has been commented out for now to test that declarations work as expected.
         self.StatementList()
-
-    # R2. <Opt Function Definitions> ::= <Function Definitions>  |  <Empty>
-    def OptFunctionDefinitions(self):
-        self._add_parser_output("<Opt Function Definitions> ::= <Function Definitions>  |  <Empty>")
-        if (self._token() == "keyword"
-                and self._lexeme() == "function"):
-            self.FunctionDefinitions()
-        else:
-            self.Empty()
-
-    # R3. <Function Definitions> ::= <Function> | <Function> <Function Definitions>
-    def FunctionDefinitions(self):
-        self._add_parser_output("<Function Definitions> ::= <Function> | <Function> <Function Definitions>")
-        self.Function()
-        if (self._token() == "keyword"
-                and self._lexeme() == "function"):
-            self.FunctionDefinitions()
-
-    # R4. <Function> ::= function <Identifier> ( <Opt Parameter List> ) <Opt Declaration List> <Body>
-    def Function(self):
-        self._add_parser_output("<Function> ::= function <Identifier> ( <Opt Parameter List> ) <Opt Declaration List> <Body>")
-            # function keyword
-        if self._token() == "keyword" and self._lexeme() == "function":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error("function")
-
-        # identifier
-        if self._token() == "identifier":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error("identifier", "Expected function name.")
-
-        # (
-        if self._token() == "separator" and self._lexeme() == "(":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error("(", "Expected '(' after function name.")
-
-        # optional parameters
-        self.OptParameterList()
-
-        # )
-        if self._token() == "separator" and self._lexeme() == ")":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error(")", "Expected ')' after parameter list.")
-
-        # optional declarations
-        self.OptDeclarationList()
-
-        # body
-        self.Body()
-
-    # R5. <Opt Parameter List> ::= <Parameter List> | <Empty>
-    def OptParameterList(self):
-        self._add_parser_output("<Opt Parameter List> ::= <Parameter List> | <Empty>")
-        if self._token() == "identifier":
-            self.ParameterList()
-        else:
-            self.Empty()
-
-    # R6. <Parameter List> ::= <Parameter> | <Parameter>, <Parameter List>
-    def ParameterList(self):
-        self._add_parser_output("<Parameter List> ::= <Parameter> | <Parameter>, <Parameter List>")
-        self.Parameter()
-
-        if self._token() == "separator" and self._lexeme() == ",":
-            self._print_token_lexeme()
-            self._lexer()
-            self.ParameterList()
-
-    # R7. <Parameter> ::= <IDs> <Qualifier> 
-    def Parameter(self):
-        self._add_parser_output("<Parameter> ::= <IDs> <Qualifier> ")
-        self.IDs()
-        self.Qualifier()
-
-    # R8. <Qualifier> ::= integer | boolean | real
-    # def Qualifier(self):
-    #     self._add_parser_output("<Qualifier> ::= integer | boolean | real")
-
-    #     if self._token() == "keyword" and self._lexeme() in ["integer", "boolean", "real"]:
-    #         self._print_token_lexeme()
-    #         self._lexer()
-    #     else:
-    #         self._syntax_error("keyword", "The provided keyword must be 'integer', 'boolean', or 'real'")
 
     # Simplified R8: <Qualifier> ::= integer | boolean
     # Integer and boolean only. No real.
@@ -312,23 +217,6 @@ class SimplifiedRat26F_ICG:
             self._lexer()
         else:
             self._syntax_error("keyword", "The provided keyword must be 'integer' or 'boolean'")
-
-    # R9. <Body> ::= {< Statement List >}
-    def Body(self):
-        self._add_parser_output("<Body> ::= {< Statement List >}")
-        if self._token() == "separator" and self._lexeme() == "{":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error("separator", "Expected '{'")
-
-        self.StatementList()
-
-        if self._token() == "separator" and self._lexeme() == "}":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error("separator", "Expected '}'")
 
     # R10. <Opt Declaration List> ::= <Declaration List> | <Empty>
     def OptDeclarationList(self):
@@ -427,10 +315,6 @@ class SimplifiedRat26F_ICG:
         elif self._token() == "keyword" and self._lexeme() == "if":
             self._add_parser_output("<Statement> ::= <If>")
             self.If()
-
-        elif self._token() == "keyword" and self._lexeme() == "return":
-            self._add_parser_output("<Statement> ::= <Return>")
-            self.Return()
 
         elif self._token() == "keyword" and self._lexeme() == "put":
             self._add_parser_output("<Statement> ::= <Print>")
@@ -608,34 +492,6 @@ class SimplifiedRat26F_ICG:
 
         else:
             self._syntax_error("fi or else")
-
-    # R20. <Return> ::= return ; | return <Expression> ;
-    def Return(self):
-        self._add_parser_output(
-            "<Return> ::= return ; | return <Expression> ;"
-        )
-
-        # return
-        if self._token() == "keyword" and self._lexeme() == "return":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error("return")
-
-        # empty return: return ;
-        if self._token() == "separator" and self._lexeme() == ";":
-            self._print_token_lexeme()
-            self._lexer()
-            return
-
-        # return expression;
-        self.Expression()
-
-        if self._token() == "separator" and self._lexeme() == ";":
-            self._print_token_lexeme()
-            self._lexer()
-        else:
-            self._syntax_error_missing_semicolon()
 
     # R21 helper function: Generates the instructions for each scanned ID in a get() call.
     # Necessary because a Python lambda function cannot have multiple expressions
